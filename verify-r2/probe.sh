@@ -63,9 +63,10 @@ grep -n "simulate_bundle_url" "$W/bundle_fix.toml"
 echo "== P5b bundle enabled plus simulate_bundle_url (full output)"; grep -v "SECURITY" "$W/p5f.out" | tail -4; echo "rc=$rc"
 [ "$rc" = "0" ] || { echo "SETUP_FAIL: bundle_fix config does not validate"; exit 1; }
 
-# The memory signer reads KORA_PRIVATE_KEY; point it at the repo's committed local test keypair.
-export KORA_PRIVATE_KEY="$PWD/tests/src/common/local-keys/fee-payer-local.json"
-[ -f "$KORA_PRIVATE_KEY" ] || { echo "SETUP_FAIL: no local test keypair"; exit 1; }
+# The memory signer reads KORA_PRIVATE_KEY; use the u8-array form of the repo's committed local test keypair.
+KEYFILE="$PWD/tests/src/common/local-keys/fee-payer-local.json"
+[ -f "$KEYFILE" ] || { echo "SETUP_FAIL: no local test keypair"; exit 1; }
+export KORA_PRIVATE_KEY="$(tr -d '[:space:]' < "$KEYFILE")"
 echo "== P5 run: rpc start with bundle enabled and a memory signer fixture"
 "$K" --config "$W/bundle_fix.toml" rpc start --signers-config tests/src/common/fixtures/signers.toml --port "$PORT_A" > "$W/srv5.log" 2>&1 &
 PID5=$!
