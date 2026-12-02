@@ -31,8 +31,7 @@ echo "== P0 binary"
 
 cp kora.toml "$W/base.toml" || { echo "SETUP_FAIL: copy base"; exit 1; }
 "$K" --config "$W/base.toml" config validate > "$W/p1.out" 2>&1; rc=$?
-echo "== P1 config validate on repo kora.toml"; tail -4 "$W/p1.out"; echo "rc=$rc"
-[ "$rc" = "0" ] || { echo "SETUP_FAIL: base config does not validate"; exit 1; }
+echo "== P1 config validate on repo kora.toml (full output)"; cat "$W/p1.out"; echo "rc=$rc"
 
 sed '1a bogus_key = true' kora.toml > "$W/unknown.toml"
 echo "== P2 unknown key under [kora]"; sed -n 1,2p "$W/unknown.toml"
@@ -48,8 +47,13 @@ echo "== P4 malformed kora.toml"
 cp "$W/base.toml" "$W/bundle.toml"
 printf '\n[kora.bundle]\nenabled = true\n\n[kora.bundle.jito]\nblock_engine_url = "https://mainnet.block-engine.jito.wtf"\n' >> "$W/bundle.toml"
 "$K" --config "$W/bundle.toml" config validate > "$W/p5v.out" 2>&1; rc=$?
-echo "== P5 setup: documented [kora.bundle] snippet validates"; tail -3 "$W/p5v.out"; echo "rc=$rc"
-[ "$rc" = "0" ] || { echo "SETUP_FAIL: bundle snippet does not validate"; exit 1; }
+echo "== P5a documented snippet only (full output)"; cat "$W/p5v.out"; echo "rc=$rc"
+cp "$W/bundle.toml" "$W/bundle_fix.toml"
+printf 'simulate_bundle_url = "https://mainnet.block-engine.jito.wtf/api/v1/bundles"\n' >> "$W/bundle_fix.toml"
+"$K" --config "$W/bundle_fix.toml" config validate > "$W/p5f.out" 2>&1; rc=$?
+echo "== P5b snippet plus simulate_bundle_url (full output)"; cat "$W/p5f.out"; echo "rc=$rc"
+[ "$rc" = "0" ] || { echo "SETUP_FAIL: bundle_fix config does not validate"; exit 1; }
+cp "$W/bundle_fix.toml" "$W/bundle.toml"
 
 echo "== P5 run: rpc start with [kora.bundle] enabled and a memory signer fixture"
 "$K" --config "$W/bundle.toml" rpc start --signers-config tests/src/common/fixtures/signers.toml --port "$PORT_A" > "$W/srv5.log" 2>&1 &
