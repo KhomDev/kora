@@ -862,6 +862,49 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn test_probe_answered_with_rpc_request_fault_closes_breaker() {
+        let mut primary = Server::new_async().await;
+        let mut secondary = Server::new_async().await;
+        let failing = mock_status(&mut primary, 500, "down").await.expect(1);
+        mock_result(&mut secondary, json!(9)).await;
+        let sender = sender(&[&primary.url(), &secondary.url()], policy(300, 5_000, 1, 60_000));
+
+        get_slot(&sender).await.unwrap();
+        failing.assert_async().await;
+        failing.remove_async().await;
+        let invalid =
+            mock_rpc_error(&mut primary, json!({"code": -32602, "message": "x"})).await.expect(1);
+        expire_cooldown(&sender, 0);
+
+        get_slot(&sender).await.unwrap_err();
+
+        invalid.assert_async().await;
+        assert_eq!(sender.endpoints[0].breaker.lock().state, BreakerState::Closed);
+    }
+
+    #[tokio::test]
+    async fn test_probe_answered_with_http_400_reopens_breaker() {
+        let mut primary = Server::new_async().await;
+        let mut secondary = Server::new_async().await;
+        let failing = mock_status(&mut primary, 500, "down").await.expect(1);
+        mock_result(&mut secondary, json!(9)).await;
+        let sender = sender(&[&primary.url(), &secondary.url()], policy(300, 5_000, 1, 60_000));
+
+        get_slot(&sender).await.unwrap();
+        failing.assert_async().await;
+        failing.remove_async().await;
+        let rejected = mock_status(&mut primary, 400, "bad request").await.expect(1);
+        expire_cooldown(&sender, 0);
+
+        get_slot(&sender).await.unwrap_err();
+
+        rejected.assert_async().await;
+        let state = sender.endpoints[0].breaker.lock().state;
+        println!("R3PROBE breaker after 400 probe: {state:?}");
+        assert!(!matches!(state, BreakerState::Open { .. }), "400 probe reopened the breaker: {state:?}");
+    }
+
+    #[tokio::test]
     async fn test_failed_probe_reopens_breaker_for_a_full_cooldown() {
         let mut primary = Server::new_async().await;
         let mut secondary = Server::new_async().await;
